@@ -1,0 +1,62 @@
+@startuml
+skinparam dpi 200
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam sequence {
+  ParticipantBackgroundColor #DCE6F2
+  ParticipantBorderColor #2F5496
+  LifeLineBorderColor #777777
+  ArrowColor #222222
+  GroupBorderColor #2F5496
+  GroupBackgroundColor #EEF3FA
+}
+autonumber
+actor "Браузер" as C
+participant ":ClientSession" as S
+participant ":HttpParser" as P
+participant ":UrlFilter" as F
+participant ":LruCache" as L
+participant ":UpstreamClient" as U
+participant ":CachePolicy" as CP
+participant "Целевой\nсервер" as O
+participant ":Statistics /\n:Logger" as LG
+
+note over C, S : соединение уже прошло проверку client_allow\nи передано рабочему потоку
+C -> S : GET http://site.ru/news HTTP/1.1
+S -> P : parseRequest(socket)
+P --> S : req : HttpRequest
+S -> F : isBlocked(req.url)
+F --> S : nullopt (правило не найдено)
+S -> L : get(req.cacheKey())
+L --> S : entry : shared_ptr<const CacheEntry>
+alt entry != null && entry->isFresh(now)
+  S --> C : 200 OK, X-Cache: HIT, Age (тело из записи)
+else записи нет или она устарела
+  opt запись устарела
+    S -> L : remove(key)
+  end
+  S -> U : sendRequest(req)
+  note right of U : разрешение имени (A-запись),\nпроверка адреса назначения
+  U -> O : GET /news HTTP/1.1, Connection: close
+  O --> U : статус и заголовки
+  U --> S : resp : HttpResponse (без тела)
+  S -> CP : isCacheable(req, resp)
+  CP --> S : true
+  S -> CP : ttl(resp, defaultTtlSec)
+  CP --> S : ttl : seconds
+  S -> L : reserve(Content-Length или max_object_bytes)
+  L -> L : evict() [если не хватает места]
+  L --> S : true (резерв получен)
+  S --> C : 200 OK, X-Cache: MISS (заголовки)
+  loop пока целевой сервер передаёт тело
+    S -> U : readBody(buf)
+    U --> S : фрагмент тела
+    S --> C : фрагмент тела
+    S -> S : добавить фрагмент в буфер записи
+  end
+  S -> L : put(key, entry) (в пределах резерва)
+end
+S -> LG : record(event); access(record)
+@enduml

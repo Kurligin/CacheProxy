@@ -1,0 +1,62 @@
+@startuml
+skinparam dpi 220
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam usecase {
+  BackgroundColor #E8EFF8
+  BorderColor #1F3C66
+  ArrowColor #333333
+}
+skinparam actorBorderColor #222222
+skinparam rectangle {
+  BorderColor #1F3C66
+  RoundCorner 18
+}
+skinparam note {
+  BackgroundColor #FFF8E1
+  BorderColor #B08A2E
+}
+left to right direction
+
+actor "Пользователь\n(браузер на рабочей станции)" as User
+actor "Администратор" as Admin
+actor "Целевой\nвеб-сервер\n<<system>>" as Origin
+
+rectangle "Система «CacheProxy»" {
+  usecase "UC-1 Получить\nHTTP-ресурс" as UC1
+  usecase "UC-2 Открыть HTTPS-ресурс\nчерез туннель" as UC2
+  usecase "UC-3 Проверить доступ\n(адрес клиента, адрес\nназначения, правила)" as UC3
+  usecase "UC-4 Отказать\nв доступе (403)" as UC4
+  usecase "UC-5 Отдать ответ\nиз кеша" as UC5
+
+  usecase "UC-6 Запустить службу" as UC6
+  usecase "UC-7 Остановить службу" as UC7
+  usecase "UC-8 Применить изменения\nфайлов без перезапуска\n(Релиз 2)" as UC8
+  usecase "UC-9 Просмотреть\nстатистику (Релиз 2)" as UC9
+}
+
+User -- UC1
+User -- UC2
+UC1 -- Origin
+UC2 -- Origin
+
+UC1 ..> UC3 : <<include>>
+UC2 ..> UC3 : <<include>>
+UC3 <.. UC4 : <<extend>>\n[доступ запрещён]
+UC1 <.. UC5 : <<extend>>\n[в кеше свежая запись]
+
+Admin -- UC6
+Admin -- UC7
+Admin -- UC8
+Admin -- UC9
+
+note bottom of Admin
+  Правка proxy.conf и blacklist.txt,
+  чтение журналов — средствами ОС
+  по SSH, вне системы. Загрузка файлов
+  и запись журналов — шаги прецедентов,
+  а не самостоятельные прецеденты.
+end note
+@enduml

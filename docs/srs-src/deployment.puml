@@ -1,0 +1,69 @@
+@startuml
+skinparam dpi 200
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam node {
+  BackgroundColor #E8EFF8
+  BorderColor #1F3C66
+}
+skinparam artifact {
+  BackgroundColor #FFF8E1
+  BorderColor #B08A2E
+}
+skinparam component {
+  BackgroundColor #FBFCFE
+  BorderColor #2F5496
+}
+skinparam note {
+  BackgroundColor #FFF8E1
+  BorderColor #B08A2E
+}
+skinparam ArrowColor #333333
+
+node "Рабочая станция пользователя\n<<device>>  кратность 1..100\nWindows / macOS / Linux" as WS {
+  component "Браузер\n(прокси proxy.org.lan:8080,\nисключения: локальные адреса)" as Browser
+}
+
+node "Рабочее место администратора\n<<device>>" as ADM {
+  component "SSH-клиент" as Ssh
+}
+
+node "Сервер прокси <<device>>\n4 ядра x86-64, 4 ГБ ОЗУ, SSD 40 ГБ\n(минимум: 2 ядра, 2 ГБ, 20 ГБ)" as SRV {
+  node "Ubuntu Server 22.04 / 24.04 LTS\n<<executionEnvironment>>" as OS {
+    component "systemd" as Sd
+    component "cacheproxy <<process>>\nпользователь cacheproxy" as Proc
+    component "curl (в SSH-сеансе)" as Curl
+    artifact "cacheproxy\n(/usr/local/bin)" as Bin
+    artifact "cacheproxy.service\n(/etc/systemd/system)" as Unit
+    artifact "proxy.conf, blacklist.txt\n(/etc/cacheproxy, 0640)" as Cfg
+    artifact "access.log, error.log\n(/var/log/cacheproxy, 0640)" as Logs
+    artifact "logrotate.d/cacheproxy" as Lr
+  }
+}
+
+node "DNS-сервер\n<<device>>" as DNS
+node "Межсетевой экран\n<<device>>" as FW
+cloud "Интернет:\nцелевые веб-серверы" as Net
+
+note right of FW
+  Прямой выход рабочих станций
+  в Интернет закрыт: наружу
+  на 80/443 разрешён только
+  сервер прокси.
+end note
+
+Browser --> Proc : HTTP/1.1, CONNECT\nTCP 8080, ЛВС ≥ 100 Мбит/с
+Ssh --> OS : SSH, TCP 22
+Curl --> Proc : GET /proxy-stats, Релиз 2\n(127.0.0.1, admin_allow)
+Sd --> Proc : запуск, SIGTERM,\nSIGHUP, SIGUSR1
+Unit ..> Sd : <<configures>>
+Proc ..> Bin : <<executes>>
+Proc ..> Cfg : <<reads>>
+Proc ..> Logs : <<writes>>
+Lr ..> Logs : ротация
+Proc --> DNS : DNS, UDP/TCP 53
+Proc --> FW : TCP 80 / 443
+FW --> Net
+@enduml

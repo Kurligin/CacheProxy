@@ -1,0 +1,13 @@
+# macOS
+.DS_Store
+
+# Внутренние заметки команды (не публикуются)
+PROJECT_CONTEXT.md
+
+# Сборка
+build/
+cmake-build-*/
+__pycache__/
+*.pyc
+.venv/
+venv/

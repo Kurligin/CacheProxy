@@ -1,0 +1,38 @@
+digraph G {
+  graph [rankdir=LR, dpi=300, fontname="Arial", nodesep=0.35, ranksep=0.55, bgcolor=white, pad=0.15];
+  node  [fontname="Arial", fontsize=9, shape=box, style="rounded,filled", fillcolor="#F4F7FB", color="#2F3B4A", penwidth=0.9];
+  edge  [fontname="Arial", fontsize=7, color="#222222", arrowsize=0.6, penwidth=0.8];
+
+  clients [label="Рабочие станции\nорганизации\n(браузеры, приложения)"];
+  admin   [label="Администратор\n(SSH-доступ к серверу)"];
+  files   [label="/etc/cacheproxy/proxy.conf\n/etc/cacheproxy/blacklist.txt\n/var/log/cacheproxy/*.log", shape=note, fillcolor="#FFF8E1", color="#B08A2E", fontsize=8];
+  systemd [label="systemd\n(служба cacheproxy)", fillcolor="#EEF5EA", color="#4A6B3A"];
+
+  subgraph cluster_p {
+    label="Процесс CacheProxy на Linux-сервере (C++17)"; fontname="Arial Bold"; fontsize=9;
+    style="rounded"; color="#1F3C66"; penwidth=1.2;
+    node [fillcolor="#E6EEF8", color="#1F3C66"];
+    acc   [label="Приёмник соединений\n+ проверка client_allow"];
+    pool  [label="Пул рабочих\nпотоков"];
+    admc  [label="Служебные URL\n/proxy-stats"];
+    up    [label="Клиент к целевым\nсерверам"];
+    cache [label="LRU-кеш\nв памяти"];
+    filt  [label="Фильтр URL\n(PCRE2)"];
+    stats [label="Статистика\nи журналы"];
+    acc -> pool;
+    pool -> filt; pool -> cache; pool -> up; pool -> admc;
+    admc -> stats [style=dashed];
+  }
+
+  origin [label="Целевые веб-серверы\n(Интернет)"];
+  dns [label="DNS-сервер\nорганизации"];
+  up -> dns [label="DNS :53", style=dashed];
+
+  clients -> acc [label="HTTP/1.1, CONNECT\nTCP :8080 (ЛВС)"];
+  admin -> systemd [label="systemctl start / stop /\nreload / status"];
+  systemd -> acc [style=dashed, label="запуск, SIGTERM,\nSIGHUP, SIGUSR1"];
+  admin -> files [label="правка файлов,\nчтение журналов\n(вне системы, по SSH)"];
+  files -> pool [style=dashed, label="чтение"];
+  stats -> files [style=dashed, label="запись\nжурналов", constraint=false];
+  up -> origin [label="HTTP/1.1\nTCP :80 / туннель :443"];
+}

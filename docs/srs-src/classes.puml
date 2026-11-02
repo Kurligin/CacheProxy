@@ -1,0 +1,281 @@
+@startuml
+skinparam dpi 160
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam backgroundColor white
+skinparam class {
+  BackgroundColor #FBFCFE
+  HeaderBackgroundColor #DCE6F2
+  BorderColor #2F5496
+  BorderThickness 1.2
+  ArrowColor #333333
+  FontStyle bold
+  StereotypeFontSize 9
+}
+hide circle
+hide empty members
+
+class ProxyServer {
+  - config: Config
+  - listener: TcpListener
+  - pool: ThreadPool
+  - cache: unique_ptr<ICache>
+  - filter: UrlFilter
+  - stats: Statistics
+  - admin: AdminController
+  - clients: NetAcl
+  - deniedDest: NetAcl
+  - running: atomic<bool>
+  + start(): void
+  + stop(): void
+  + reload(): bool
+  + reopenLogs(): void
+  - acceptLoop(): void
+  - installSignalHandlers(): void
+}
+
+
+class Config {
+  + listenAddress: string
+  + listenPort: uint16_t
+  + clientAllow: vector<string>
+  + adminAllow: vector<string>
+  + blockPrivateDest: bool
+  + workerThreads: size_t
+  + acceptQueue: size_t
+  + connectTimeoutMs: milliseconds
+  + ioTimeoutMs: milliseconds
+  + keepaliveTimeoutMs: milliseconds
+  + tunnelIdleTimeoutSec: seconds
+  + connectPorts: vector<uint16_t>
+  + shutdownTimeoutSec: seconds
+  + cacheMaxBytes: size_t
+  + maxObjectBytes: size_t
+  + defaultTtlSec: seconds
+  + cacheSetCookie: bool
+  + filterRules: path
+  + accessLog: path
+  + errorLog: path
+  + logLevel: LogLevel
+  --
+  + {static} loadFromFile(path): Config
+  + validate(): void
+}
+
+class TcpListener {
+  - fd: int
+  + bind(addr, port): void
+  + accept(): Socket
+  + close(): void
+}
+
+class Socket {
+  - fd: int
+  + peer(): sockaddr_in
+  + read(buf, n): ssize_t
+  + writeAll(data): void
+  + setTimeout(ms): void
+  + shutdownWrite(): void
+  + close(): void
+}
+
+class ThreadPool {
+  - workers: vector<pthread_t>
+  {field} - tasks: queue<function<void()>>
+  - maxQueue: size_t
+  - mtx: mutex
+  - cv: condition_variable
+  + trySubmit(task): bool
+  + busy(): size_t
+  + shutdown(): void
+}
+
+class ClientSession {
+  - client: Socket
+  - cache: ICache&
+  - filter: UrlFilter&
+  - upstream: UpstreamClient
+  - stats: Statistics&
+  - admin: AdminController&
+  + run(): void
+  - handleHttp(req): void
+  - handleConnect(req): void
+  - sendError(code): void
+}
+
+class AdminController {
+  - allow: NetAcl
+  + isAdminRequest(req): bool
+  + handle(req, peer): HttpResponse
+}
+
+class UpstreamClient {
+  - connectTimeoutMs: milliseconds
+  - ioTimeoutMs: milliseconds
+  - deniedDest: NetAcl&
+  + sendRequest(req): HttpResponse
+  + readBody(buf): ssize_t
+  + openTunnel(host, port): Socket
+}
+
+class HttpParser {
+  + parseRequest(s: Socket): HttpRequest
+  + parseResponse(s: Socket): HttpResponse
+}
+
+abstract class HttpMessage {
+  # version: string
+  # headers: HttpHeaders
+  # contentLength: optional<size_t>
+  # chunked: bool
+  + serialize(): string
+  + header(name): optional<string>
+  + cacheControl(): CacheControl
+}
+
+class HttpRequest {
+  - method: string
+  - url: Url
+  + cacheKey(): string
+}
+
+class HttpResponse {
+  - status: int
+  - reason: string
+  + size(): size_t
+}
+
+class Url {
+  + scheme, host, path, query: string
+  + port: uint16_t
+  + {static} parse(s): Url
+  + toString(): string
+}
+
+interface ICache <<interface>> {
+  + get(key): shared_ptr<const CacheEntry>
+  + put(key, e: CacheEntry): void
+  + remove(key): void
+  + reserve(bytes): bool
+  + release(bytes): void
+  + entries(): size_t
+  + usedBytes(): size_t
+}
+
+class LruCache {
+  - index: unordered_map<string, It>
+  - lru: list<shared_ptr<const CacheEntry>>
+  - mtx: mutex
+  - maxBytes, usedBytes: size_t
+  - evict(): void
+}
+
+class CacheEntry {
+  + key: string
+  + status: int
+  + headers: HttpHeaders
+  + body: string
+  + storedAt, expiresAt: time_point
+  + isFresh(now): bool
+  + size(): size_t
+}
+
+class CachePolicy {
+  - defaultTtlSec: atomic<seconds>
+  + setDefaultTtl(ttl): void
+  + isCacheable(req, resp): bool
+  + ttl(resp, def): seconds
+}
+
+class UrlFilter {
+  - rules: shared_ptr<const vector<FilterRule>>
+  + load(path): LoadResult
+  + isBlocked(url: Url): optional<FilterRule>
+}
+
+class FilterRule {
+  + type: RuleType
+  + pattern: string
+  + line: size_t
+  - re: shared_ptr<pcre2_code>
+  + {static} parse(text, line): FilterRule
+  + matches(url: Url): bool
+}
+
+enum RuleType <<enumeration>> {
+  EXACT
+  DOMAIN
+  PREFIX
+  REGEX
+}
+
+class Statistics {
+  - requests, hits, misses: atomic<uint64_t>
+  - blocked, errors: atomic<uint64_t>
+  - bytesServed: atomic<uint64_t>
+  - startedAt: time_point
+  + record(ev: Event): void
+  + hitRatio(): double
+  + toJson(): string
+}
+
+class NetAcl {
+  - nets: shared_ptr<const vector<Cidr>>
+  + {static} parse(list): NetAcl
+  + allows(addr: in_addr): bool
+}
+
+class Logger <<singleton>> {
+  - accessOut, errorOut: int (fd, O_APPEND)
+  - level: atomic<LogLevel>
+  - mtx: mutex
+  + log(lvl, msg): void
+  + access(rec): void
+  + reopen(): void
+  + setLevel(lvl): void
+}
+
+ProxyServer *-- Config
+ProxyServer *-- TcpListener
+ProxyServer *-- ThreadPool
+ProxyServer *-- ICache
+ProxyServer *-- UrlFilter
+ProxyServer *-- Statistics
+ProxyServer *-- AdminController
+ProxyServer *-- NetAcl
+AdminController *-- NetAcl
+ProxyServer ..> ClientSession : <<create>>
+
+TcpListener ..> Socket : <<create>>
+ClientSession *-- Socket
+ClientSession *-- UpstreamClient
+ClientSession --> ICache
+ClientSession --> UrlFilter
+ClientSession --> Statistics
+ClientSession --> AdminController
+ClientSession ..> HttpParser
+ClientSession ..> CachePolicy
+ClientSession ..> Logger
+AdminController ..> Statistics
+
+ICache <|.. LruCache
+LruCache *-- "0..*" CacheEntry
+
+HttpParser ..> HttpRequest
+HttpParser ..> HttpResponse
+HttpMessage <|-- HttpRequest
+HttpMessage <|-- HttpResponse
+HttpRequest *-- Url
+
+UrlFilter *-- "0..*" FilterRule
+FilterRule --> RuleType
+UpstreamClient --> NetAcl
+AdminController ..> ICache
+AdminController ..> ThreadPool
+ProxyServer *-- CachePolicy
+@enduml
