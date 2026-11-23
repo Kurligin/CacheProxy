@@ -2,11 +2,16 @@ find_package(GTest REQUIRED)
 include(GoogleTest)
 
 add_executable(unit_tests
-    smoke_test.cpp)
+    smoke_test.cpp
+    net_acl_test.cpp
+    config_test.cpp
+    app_test.cpp)
 target_link_libraries(unit_tests PRIVATE
     cacheproxy_core
     cacheproxy_warnings
     GTest::gtest_main)
+# Тесты читают образцы файлов из дерева исходников (config/proxy.conf и др.).
+target_compile_definitions(unit_tests PRIVATE CACHEPROXY_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 # TSan в LLVM 18 / GCC 13 не работает при vm.mmap_rnd_bits = 32 (ядра Ubuntu 24.04):
 # процесс падает с "unexpected memory mapping". Вместо изменения sysctl тесты под TSan
