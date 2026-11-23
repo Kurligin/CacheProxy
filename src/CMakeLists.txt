@@ -7,6 +7,9 @@ add_library(cacheproxy_core STATIC
     cacheproxy/build_info.cpp
     cacheproxy/command_line.cpp
     cacheproxy/config.cpp
+    cacheproxy/http_headers.cpp
+    cacheproxy/http_message.cpp
+    cacheproxy/http_parser.cpp
     cacheproxy/log_level.cpp
     cacheproxy/net_acl.cpp
     cacheproxy/text_file.cpp
