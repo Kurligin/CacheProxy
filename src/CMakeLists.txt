@@ -13,9 +13,12 @@ add_library(cacheproxy_core STATIC
     cacheproxy/http_message.cpp
     cacheproxy/http_parser.cpp
     cacheproxy/log_level.cpp
+    cacheproxy/logger.cpp
     cacheproxy/lru_cache.cpp
     cacheproxy/net_acl.cpp
+    cacheproxy/socket.cpp
     cacheproxy/text_file.cpp
+    cacheproxy/thread_pool.cpp
     cacheproxy/url.cpp
     cacheproxy/url_filter.cpp)
 target_include_directories(cacheproxy_core PUBLIC
