@@ -15,7 +15,9 @@ add_executable(unit_tests
     lru_cache_test.cpp
     socket_test.cpp
     thread_pool_test.cpp
-    logger_test.cpp)
+    logger_test.cpp
+    upstream_client_test.cpp
+    session_test.cpp)
 target_link_libraries(unit_tests PRIVATE
     cacheproxy_core
     cacheproxy_warnings

@@ -4,9 +4,11 @@ configure_file(version.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/cacheproxy/
 # исполняемый файл и модульные тесты.
 add_library(cacheproxy_core STATIC
     cacheproxy/app.cpp
+    cacheproxy/body_reader.cpp
     cacheproxy/build_info.cpp
     cacheproxy/cache_control.cpp
     cacheproxy/cache_policy.cpp
+    cacheproxy/client_session.cpp
     cacheproxy/command_line.cpp
     cacheproxy/config.cpp
     cacheproxy/http_headers.cpp
@@ -19,6 +21,7 @@ add_library(cacheproxy_core STATIC
     cacheproxy/socket.cpp
     cacheproxy/text_file.cpp
     cacheproxy/thread_pool.cpp
+    cacheproxy/upstream_client.cpp
     cacheproxy/url.cpp
     cacheproxy/url_filter.cpp)
 target_include_directories(cacheproxy_core PUBLIC
