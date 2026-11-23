@@ -1,0 +1,22 @@
+[Unit]
+Description=CacheProxy HTTP caching proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=cacheproxy
+Group=cacheproxy
+UMask=0027
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/cacheproxy -c /etc/cacheproxy/proxy.conf
+ExecReload=@CMAKE_INSTALL_FULL_BINDIR@/cacheproxy --check -c /etc/cacheproxy/proxy.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=1
+TimeoutStopSec=30
+LimitNOFILE=16384
+TasksMax=4200
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+/var/log/cacheproxy/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 cacheproxy adm
+    sharedscripts
+    postrotate
+        systemctl kill -s USR1 cacheproxy.service
+    endscript
+}

@@ -2,12 +2,16 @@
 
 #include <sys/resource.h>
 
+#include <exception>
 #include <limits>
 #include <string>
 
 #include "cacheproxy/build_info.hpp"
 #include "cacheproxy/command_line.hpp"
 #include "cacheproxy/config.hpp"
+#include "cacheproxy/logger.hpp"
+#include "cacheproxy/proxy_server.hpp"
+#include "cacheproxy/socket.hpp"
 #include "cacheproxy/url_filter.hpp"
 
 namespace cacheproxy {
@@ -70,8 +74,30 @@ int runApp(int argc, char** argv, std::ostream& out, std::ostream& err) {
         return kExitConfigError;
     }
 
-    err << "cacheproxy: serving is not implemented yet (configuration loaded)\n";
-    return kExitFailure;
+    // Журналы (FR-6.1 – 6.3). Нет каталога или прав — ошибка установки, код 1, чтобы systemd
+    // не перезапускал службу впустую (RestartPreventExitStatus=1).
+    try {
+        logger().open(config.accessLog, config.errorLog, config.logLevel);
+    } catch (const std::exception& e) {
+        err << "cacheproxy: " << e.what() << '\n';
+        return kExitConfigError;
+    }
+
+    ProxyServer::installSignalHandlers();
+    try {
+        ProxyServer server(config, filter, logger());
+        server.bind();
+        return server.run();
+    } catch (const SocketError& e) {
+        // Например, порт занят: сбой окружения, systemd перезапустит службу (код ≠ 0, 1).
+        err << "cacheproxy: " << e.what() << '\n';
+        logger().log(LogLevel::Error, e.what());
+        return kExitFailure;
+    } catch (const std::exception& e) {
+        err << "cacheproxy: startup failed: " << e.what() << '\n';
+        logger().log(LogLevel::Error, std::string("startup failed: ") + e.what());
+        return kExitFailure;
+    }
 }
 
 }  // namespace cacheproxy

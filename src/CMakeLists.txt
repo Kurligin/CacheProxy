@@ -18,6 +18,7 @@ add_library(cacheproxy_core STATIC
     cacheproxy/logger.cpp
     cacheproxy/lru_cache.cpp
     cacheproxy/net_acl.cpp
+    cacheproxy/proxy_server.cpp
     cacheproxy/socket.cpp
     cacheproxy/text_file.cpp
     cacheproxy/thread_pool.cpp
