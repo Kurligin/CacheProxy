@@ -8,7 +8,10 @@ add_library(cacheproxy_core STATIC
     cacheproxy/command_line.cpp
     cacheproxy/config.cpp
     cacheproxy/log_level.cpp
-    cacheproxy/net_acl.cpp)
+    cacheproxy/net_acl.cpp
+    cacheproxy/text_file.cpp
+    cacheproxy/url.cpp
+    cacheproxy/url_filter.cpp)
 target_include_directories(cacheproxy_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_BINARY_DIR}/generated")

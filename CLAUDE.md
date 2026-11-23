@@ -27,7 +27,7 @@ HTTP-прокси с кешированием (forward proxy) на C++17 для 
 sudo apt install -y build-essential clang cmake ninja-build pkg-config libpcre2-dev libgtest-dev
 ```
 
-Сборка и тесты (пресеты: `debug`, `release`, `asan`, `tsan`):
+Сборка и тесты (пресеты: `debug`, `release`, `asan`, `tsan`, `coverage`):
 
 ```sh
 cmake --preset debug && cmake --build --preset debug && ctest --preset debug
@@ -38,6 +38,13 @@ cmake --preset debug && cmake --build --preset debug && ctest --preset debug
 TSan на ядрах Ubuntu 24.04 падает с `unexpected memory mapping` (vm.mmap_rnd_bits = 32).
 `ctest --preset tsan` уже запускает тесты через `setarch -R`; любой другой бинарник под TSan
 запускать так же: `setarch $(uname -m) -R ./build/tsan/src/cacheproxy …`.
+
+Покрытие (нужен `gcovr`):
+
+```sh
+cmake --preset coverage && cmake --build --preset coverage && ctest --preset coverage
+gcovr -r . --filter src/ --exclude-throw-branches build/coverage
+```
 
 Форматирование и статический анализ:
 
