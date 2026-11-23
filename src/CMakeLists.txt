@@ -5,12 +5,15 @@ configure_file(version.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/cacheproxy/
 add_library(cacheproxy_core STATIC
     cacheproxy/app.cpp
     cacheproxy/build_info.cpp
+    cacheproxy/cache_control.cpp
+    cacheproxy/cache_policy.cpp
     cacheproxy/command_line.cpp
     cacheproxy/config.cpp
     cacheproxy/http_headers.cpp
     cacheproxy/http_message.cpp
     cacheproxy/http_parser.cpp
     cacheproxy/log_level.cpp
+    cacheproxy/lru_cache.cpp
     cacheproxy/net_acl.cpp
     cacheproxy/text_file.cpp
     cacheproxy/url.cpp
