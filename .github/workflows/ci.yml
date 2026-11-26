@@ -1,0 +1,132 @@
+# Непрерывная интеграция CacheProxy.
+# NFR-11: сборка и тесты на Ubuntu 22.04 и 24.04 с GCC и Clang; NFR-7: ThreadSanitizer;
+# NFR-5: фаззинг-тест; SRS 2.5: -Werror, clang-format, clang-tidy, покрытие модулей разбора
+# HTTP, кеша и фильтра не ниже 70 % строк.
+name: CI
+
+on:
+  push:
+    branches: [main, "release1/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DEPS: build-essential clang cmake ninja-build pkg-config libpcre2-dev libgtest-dev
+
+jobs:
+  build:
+    name: ${{ matrix.os }} / ${{ matrix.compiler }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+        compiler: [gcc, clang]
+    env:
+      CC: ${{ matrix.compiler == 'gcc' && 'gcc' || 'clang' }}
+      CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $DEPS
+      - name: Versions
+        run: $CXX --version | head -1 && cmake --version | head -1
+      - name: Configure (Release, -Werror)
+        run: cmake --preset release
+      - name: Build
+        run: cmake --build --preset release
+      - name: Unit and integration tests
+        run: ctest --preset release -j 4
+      - name: Install smoke test
+        run: |
+          DESTDIR="$PWD/stage" cmake --install build/release
+          for f in usr/local/bin/cacheproxy etc/cacheproxy/proxy.conf etc/cacheproxy/blacklist.txt \
+                   etc/systemd/system/cacheproxy.service etc/logrotate.d/cacheproxy \
+                   usr/local/share/doc/cacheproxy/README.md; do
+            test -f "stage/$f" || { echo "missing $f"; exit 1; }
+          done
+          sed "s#/etc/cacheproxy/blacklist.txt#$PWD/stage/etc/cacheproxy/blacklist.txt#" \
+            stage/etc/cacheproxy/proxy.conf > /tmp/proxy.conf
+          stage/usr/local/bin/cacheproxy --check -c /tmp/proxy.conf
+          stage/usr/local/bin/cacheproxy --version
+
+  sanitizers:
+    name: ${{ matrix.preset }} (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [asan, tsan]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $DEPS
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: Tests under sanitizer
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          TSAN_OPTIONS: halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1
+        run: ctest --preset ${{ matrix.preset }} -j 2
+
+  coverage:
+    name: coverage (≥ 70 % for parser, cache, filter)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $DEPS gcovr
+      - name: Build and test
+        run: |
+          cmake --preset coverage
+          cmake --build --preset coverage
+          ctest --preset coverage -j 4
+      - name: Report for src/
+        run: gcovr -r . --filter src/ --exclude-throw-branches build/coverage
+      - name: Check 70 % for HTTP parsing, cache and filter (SRS 2.5)
+        run: |
+          gcovr -r . --exclude-throw-branches --fail-under-line 70 build/coverage \
+            --filter 'src/cacheproxy/http_parser\.cpp' --filter 'src/cacheproxy/http_headers\.cpp' \
+            --filter 'src/cacheproxy/lru_cache\.cpp' --filter 'src/cacheproxy/cache_policy\.cpp' \
+            --filter 'src/cacheproxy/cache_control\.cpp' --filter 'src/cacheproxy/url_filter\.cpp' \
+            --filter 'src/cacheproxy/url\.cpp'
+
+  fuzz:
+    name: fuzz HttpParser (1 000 000 runs)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $DEPS
+      - name: Build fuzzer (Clang, libFuzzer, ASan/UBSan)
+        run: cmake --preset fuzz && cmake --build --preset fuzz
+      - name: Run (NFR-5)
+        run: |
+          mkdir -p /tmp/corpus && cp fuzz/corpus/* /tmp/corpus/
+          ./build/fuzz/fuzz/http_parser_fuzz -runs=1000000 -max_len=4096 -rss_limit_mb=2048 \
+            -print_final_stats=1 /tmp/corpus
+
+  lint:
+    name: clang-format and clang-tidy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $DEPS clang-format clang-tidy
+      - name: clang-format
+        run: clang-format --dry-run --Werror src/main.cpp src/cacheproxy/*.cpp src/cacheproxy/*.hpp tests/*.cpp tests/*.hpp fuzz/*.cpp
+      - name: clang-tidy
+        run: |
+          cmake --preset debug
+          cmake --build --preset debug --target cacheproxy_core
+          clang-tidy -p build/debug --quiet --warnings-as-errors='*' src/cacheproxy/*.cpp src/main.cpp tests/*.cpp

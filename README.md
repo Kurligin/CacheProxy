@@ -37,7 +37,8 @@ cmake --preset release && cmake --build --preset release && ctest --preset relea
 ./build/release/src/cacheproxy --version
 ```
 
-Пресеты: `debug`, `release`, `asan` (AddressSanitizer + UBSan), `tsan` (ThreadSanitizer).
+Пресеты: `debug`, `release`, `asan` (AddressSanitizer + UBSan), `tsan` (ThreadSanitizer),
+`coverage` (gcov), `fuzz` (libFuzzer, нужен Clang).
 Сборка выполняется с `-Werror`; отключить можно параметром `-DCACHEPROXY_WERROR=OFF`.
 
 ## Установка на сервер
@@ -84,6 +85,11 @@ curl -x http://proxy.org.lan:8080 -I http://example.com
 
 Параметры конфигурации и формат правил описаны комментариями в [`config/proxy.conf`](config/proxy.conf)
 и [`config/blacklist.txt`](config/blacklist.txt).
+
+Имена хостов из запросов разрешаются через DNS как абсолютные: домены поиска из `/etc/resolv.conf`
+к ним не добавляются, иначе запрос к `http://intranet/` ушёл бы во внутреннюю сеть
+(`intranet.org.lan`). Имена, заданные только в `/etc/hosts` сервера, на glibc 2.35 (Ubuntu 22.04)
+без systemd-resolved при этом не находятся.
 
 ## Настройка рабочих станций
 
@@ -144,8 +150,9 @@ sudo userdel cacheproxy && sudo systemctl daemon-reload
 ## Статус
 
 Релиз 1 (обязательные требования) реализован: пересылка HTTP и туннель HTTPS, общий кеш LRU по правилам
-RFC 9111, фильтр по правилам и запрет внутренних адресов, журналы, служба systemd. Осталось:
-автоматическая проверка в CI и нагрузочные сценарии П-1 … П-9 (`tests/load`).
+RFC 9111, фильтр по правилам и запрет внутренних адресов, журналы, служба systemd. Каждое изменение
+проверяется в CI (`.github/workflows/ci.yml`): Ubuntu 22.04 и 24.04 × GCC и Clang, ASan, TSan,
+покрытие, фаззинг, clang-format, clang-tidy. Осталось: нагрузочные сценарии П-1 … П-9 (`tests/load`).
 Релиз 2: страница блокировки, перечитывание по SIGHUP, плавная остановка, статистика.
 
 ## Команда

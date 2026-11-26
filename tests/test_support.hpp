@@ -27,6 +27,7 @@
 #include "cacheproxy/lru_cache.hpp"
 #include "cacheproxy/net_acl.hpp"
 #include "cacheproxy/socket.hpp"
+#include "cacheproxy/upstream_client.hpp"
 #include "cacheproxy/url_filter.hpp"
 
 namespace testsupport {
@@ -81,6 +82,13 @@ bool eventually(Pred pred, std::chrono::milliseconds timeout = 2000ms) {
         std::this_thread::sleep_for(5ms);
     }
     return true;
+}
+
+// Некоторые DNS (VPN с fake-IP, провайдеры с перехватом NXDOMAIN) отвечают адресом на любое
+// имя. Тогда проверить «имя не разрешается» в этом окружении нельзя.
+inline bool dnsAnswersNonexistentNames() {
+    std::string error;
+    return !cacheproxy::resolveIpv4("nonexistent.invalid", 80, error).empty();
 }
 
 inline size_t countLines(const std::string& s) {
