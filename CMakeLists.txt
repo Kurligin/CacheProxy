@@ -1,0 +1,50 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(CacheProxy
+    VERSION 0.1.0
+    DESCRIPTION "HTTP caching forward proxy"
+    LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Приёмка выполняется на сборке Release (SRS, раздел 3.6).
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+option(CACHEPROXY_BUILD_TESTS "Build unit tests (GoogleTest)" ON)
+option(CACHEPROXY_WERROR "Treat compiler warnings as errors" ON)
+set(CACHEPROXY_SANITIZER "" CACHE STRING "Sanitizer: empty, address (ASan+UBSan) or thread (TSan)")
+set_property(CACHE CACHEPROXY_SANITIZER PROPERTY STRINGS "" address thread)
+
+# Санитайзеры включаются для всего проекта, включая тесты.
+if(CACHEPROXY_SANITIZER STREQUAL "address")
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
+    add_link_options(-fsanitize=address,undefined)
+elseif(CACHEPROXY_SANITIZER STREQUAL "thread")
+    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=thread)
+elseif(NOT CACHEPROXY_SANITIZER STREQUAL "")
+    message(FATAL_ERROR "Unknown CACHEPROXY_SANITIZER='${CACHEPROXY_SANITIZER}' (expected address or thread)")
+endif()
+
+# Предупреждения подключаются к целям проекта через эту интерфейсную цель,
+# чтобы не применять -Werror к коду сторонних библиотек.
+add_library(cacheproxy_warnings INTERFACE)
+target_compile_options(cacheproxy_warnings INTERFACE
+    -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Wcast-align -Woverloaded-virtual
+    $<$<BOOL:${CACHEPROXY_WERROR}>:-Werror>)
+
+find_package(Threads REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8)
+
+add_subdirectory(src)
+
+if(CACHEPROXY_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

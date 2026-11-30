@@ -27,9 +27,25 @@ plantuml -tpng *.puml && dot -Tpng context.dot -o context.png
 ../../.venv/bin/python build_srs.py ../CacheProxy_SRS.pdf
 ```
 
+## Сборка и тесты
+
+Нужны Ubuntu 22.04 / 24.04 (или WSL2 с ними), CMake ≥ 3.21 и Ninja:
+
+```sh
+sudo apt install -y build-essential clang cmake ninja-build pkg-config libpcre2-dev libgtest-dev
+cmake --preset release && cmake --build --preset release && ctest --preset release
+./build/release/src/cacheproxy --version
+```
+
+Пресеты: `debug`, `release`, `asan` (AddressSanitizer + UBSan), `tsan` (ThreadSanitizer).
+Сборка выполняется с `-Werror`; отключить можно параметром `-DCACHEPROXY_WERROR=OFF`.
+
+Установка на сервер и эксплуатация будут описаны здесь по мере реализации (SRS, раздел 2.8).
+
 ## Статус
 
-Этап требований и проектирования завершён. Реализация (Релиз 1 — обязательные требования) ещё не начата.
+Этап требований и проектирования завершён. Идёт реализация Релиза 1 (обязательные требования):
+готов каркас сборки.
 
 ## Команда
 

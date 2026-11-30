@@ -1,0 +1,60 @@
+# CacheProxy
+
+HTTP-прокси с кешированием (forward proxy) на C++17 для одного Linux-сервера организации,
+работает как служба systemd. Учебный проект РТУ МИРЭА. Источник требований —
+`docs/CacheProxy_SRS.pdf` (текст в `docs/srs-src/build_srs.py`, классы — `docs/srs-src/classes.puml`).
+Требования обозначаются BR-, US-, FR-, NFR-; сценарии проверки — П-1…П-9.
+
+## Стек
+
+- C++17, CMake ≥ 3.16 (пресеты требуют ≥ 3.21), Ninja.
+- GCC ≥ 11 или Clang ≥ 14; целевая платформа — Ubuntu Server 22.04 / 24.04 x86-64.
+- Только POSIX: сокеты, `poll()`, pthreads, сигналы. Без epoll/io_uring, без `std::regex`.
+- Сторонние библиотеки: PCRE2 (`libpcre2-dev`) и GoogleTest (`libgtest-dev`). Остальное пишем сами.
+
+## Структура
+
+- `src/cacheproxy/` — ядро (статическая библиотека `cacheproxy_core`), заголовки и исходники рядом.
+- `src/main.cpp` — исполняемый файл `cacheproxy`.
+- `tests/` — модульные тесты GoogleTest (`unit_tests`).
+- `docs/` — SRS и исходники диаграмм; код с ними не связан.
+
+## Команды
+
+Зависимости на Ubuntu:
+
+```sh
+sudo apt install -y build-essential clang cmake ninja-build pkg-config libpcre2-dev libgtest-dev
+```
+
+Сборка и тесты (пресеты: `debug`, `release`, `asan`, `tsan`):
+
+```sh
+cmake --preset debug && cmake --build --preset debug && ctest --preset debug
+```
+
+Без пресетов: `cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j && ctest --test-dir build`.
+
+TSan на ядрах Ubuntu 24.04 падает с `unexpected memory mapping` (vm.mmap_rnd_bits = 32).
+`ctest --preset tsan` уже запускает тесты через `setarch -R`; любой другой бинарник под TSan
+запускать так же: `setarch $(uname -m) -R ./build/tsan/src/cacheproxy …`.
+
+Форматирование и статический анализ:
+
+```sh
+clang-format -i src/**/*.cpp src/**/*.hpp tests/*.cpp
+clang-tidy -p build/debug src/cacheproxy/*.cpp
+```
+
+Миграций и БД в проекте нет.
+
+## Правила
+
+- Сборка без предупреждений: `-Wall -Wextra -Wpedantic -Werror` (отключается `-DCACHEPROXY_WERROR=OFF`).
+- Новый модуль ядра — сначала тесты в `tests/`, потом код. Покрытие модулей разбора HTTP,
+  кеша и фильтра — не меньше 70 % строк.
+- Имена классов и полей — как в диаграмме классов (`Config`, `HttpParser`, `LruCache` …);
+  поля `Config` — camelCase от ключей конфигурации (`cache_max_bytes` → `cacheMaxBytes`).
+- Релиз 1 = требования приоритета M (SRS, раздел 3.7); приоритет S — Релиз 2, не делать раньше времени.
+- Работа идёт этапами: одна ветка `release1/NN-name` и один PR на этап; ветка следующего этапа
+  отходит от предыдущей. В `main` напрямую не коммитить.

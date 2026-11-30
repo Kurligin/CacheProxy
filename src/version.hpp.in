@@ -1,0 +1,9 @@
+#pragma once
+
+// Файл генерируется CMake из src/version.hpp.in — не редактировать.
+
+namespace cacheproxy {
+
+inline constexpr const char* kVersion = "@PROJECT_VERSION@";
+
+}  // namespace cacheproxy
