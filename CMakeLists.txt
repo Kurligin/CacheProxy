@@ -45,7 +45,10 @@ endif()
 add_library(cacheproxy_warnings INTERFACE)
 target_compile_options(cacheproxy_warnings INTERFACE
     -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Wcast-align -Woverloaded-virtual
-    $<$<BOOL:${CACHEPROXY_WERROR}>:-Werror>)
+    $<$<BOOL:${CACHEPROXY_WERROR}>:-Werror>
+    # GCC 11 на -O3 выдаёт ложное -Wstringop-overread внутри std::string_view::find
+    # (memchr с границей npos; исправлено в GCC 12). Только для GCC < 12 (Ubuntu 22.04).
+    $<$<AND:$<CXX_COMPILER_ID:GNU>,$<VERSION_LESS:$<CXX_COMPILER_VERSION>,12>>:-Wno-stringop-overread>)
 
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)

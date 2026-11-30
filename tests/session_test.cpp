@@ -303,12 +303,14 @@ TEST(Session, UpstreamErrors) {
         closedPort = l.localPort();
     }
     EXPECT_EQ(request(proxy.port(), get(closedPort, "/")).head.status, 502);
-    // Имя не разрешается — 502.
-    EXPECT_EQ(
-        request(proxy.port(),
-                "GET http://nonexistent.invalid/ HTTP/1.1\r\nHost: nonexistent.invalid\r\n\r\n")
-            .head.status,
-        502);
+    // Имя не разрешается — 502 (если DNS окружения не подменяет несуществующие имена).
+    if (!dnsAnswersNonexistentNames()) {
+        EXPECT_EQ(
+            request(proxy.port(),
+                    "GET http://nonexistent.invalid/ HTTP/1.1\r\nHost: nonexistent.invalid\r\n\r\n")
+                .head.status,
+            502);
+    }
     // Сервер не отвечает за io_timeout_ms — 504; ответ не по HTTP — 502.
     OriginServer origin(originHandler);
     EXPECT_EQ(request(proxy.port(), get(origin.port(), "/hang")).head.status, 504);

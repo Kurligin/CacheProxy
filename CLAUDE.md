@@ -62,6 +62,15 @@ clang-tidy -p build/debug src/cacheproxy/*.cpp
 
 Миграций и БД в проекте нет.
 
+## CI
+
+`.github/workflows/ci.yml` — на каждый push в `main` / `release1/**` и на каждый PR:
+Ubuntu 22.04 и 24.04 × GCC и Clang (сборка, тесты, установка в DESTDIR), asan, tsan,
+покрытие с порогом 70 % для http_parser / http_headers / lru_cache / cache_policy /
+cache_control / url_filter / url, фаззинг 1 000 000 входов, clang-format, clang-tidy
+(`--warnings-as-errors`). Тест на несуществующее имя пропускается, если DNS окружения
+отвечает на любое имя (VPN с fake-IP).
+
 ## Правила
 
 - Сборка без предупреждений: `-Wall -Wextra -Wpedantic -Werror` (отключается `-DCACHEPROXY_WERROR=OFF`).
