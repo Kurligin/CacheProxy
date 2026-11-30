@@ -3,7 +3,12 @@ configure_file(version.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/cacheproxy/
 # Ядро прокси собирается в статическую библиотеку: её используют
 # исполняемый файл и модульные тесты.
 add_library(cacheproxy_core STATIC
-    cacheproxy/build_info.cpp)
+    cacheproxy/app.cpp
+    cacheproxy/build_info.cpp
+    cacheproxy/command_line.cpp
+    cacheproxy/config.cpp
+    cacheproxy/log_level.cpp
+    cacheproxy/net_acl.cpp)
 target_include_directories(cacheproxy_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_BINARY_DIR}/generated")

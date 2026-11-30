@@ -1,0 +1,7 @@
+---
+# В тестах optional разыменовывается после ASSERT_TRUE(x.has_value()), чего
+# clang-tidy не понимает; остальные проверки наследуются из корневого файла.
+InheritParentConfig: true
+Checks: >
+  -bugprone-unchecked-optional-access
+...

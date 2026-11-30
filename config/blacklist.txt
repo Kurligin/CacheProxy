@@ -1,0 +1,11 @@
+# /etc/cacheproxy/blacklist.txt — запрещённые ресурсы CacheProxy.
+# Одно правило в строке: <тип> <шаблон>; '#' в начале строки — комментарий.
+# Типы:
+#   domain  ads.example.com                 домен и все поддомены, HTTP и HTTPS
+#   exact   http://site.ru/forbidden.html   точный URL (только HTTP)
+#   prefix  http://files.example.org/priv/  префикс URL (только HTTP)
+#   regex   ^http://[^/]+/.*\.(exe|msi)$    регулярное выражение PCRE2;
+#                                           для HTTPS сравнивается со строкой host:port
+# URL сравнивается в нормализованном виде: схема и хост в нижнем регистре,
+# без порта по умолчанию и без точки в конце имени хоста.
+# После изменения файла: sudo systemctl restart cacheproxy
