@@ -5,7 +5,9 @@ add_executable(unit_tests
     smoke_test.cpp
     net_acl_test.cpp
     config_test.cpp
-    app_test.cpp)
+    app_test.cpp
+    url_test.cpp
+    url_filter_test.cpp)
 target_link_libraries(unit_tests PRIVATE
     cacheproxy_core
     cacheproxy_warnings

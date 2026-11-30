@@ -157,3 +157,34 @@ TEST(App, MissingRulesFileIsStartupError) {
     EXPECT_EQ(r.code, 1);
     EXPECT_NE(r.err.find("absent.txt"), std::string::npos) << r.err;
 }
+
+TEST(App, RulesSyntaxErrorNamesFileAndLine) {
+    // FR-4.1: синтаксическая ошибка в правилах — имя файла, номер строки, код 1.
+    TempDir dir;
+    const fs::path rules = dir.write("blacklist.txt", "domain ok.example.com\nblock bad.com\n");
+    const fs::path conf = dir.write("proxy.conf", "filter_rules = " + rules.string() + "\n");
+    const RunResult r = run({"--check", "-c", conf.string()});
+    EXPECT_EQ(r.code, 1);
+    EXPECT_NE(r.err.find("blacklist.txt:2"), std::string::npos) << r.err;
+}
+
+TEST(App, ShippedSamplesPassCheck) {
+    TempDir dir;
+    const fs::path conf =
+        dir.write("proxy.conf", std::string("filter_rules = ") + CACHEPROXY_SOURCE_DIR +
+                                    "/config/blacklist.txt\n");
+    const RunResult r = run({"--check", "-c", conf.string()});
+    EXPECT_EQ(r.code, 0) << r.err;
+}
+
+TEST(App, DirectoryInsteadOfFileIsError) {
+    TempDir dir;
+    RunResult r = run({"--check", "-c", dir.path().string()});
+    EXPECT_EQ(r.code, 1);
+    EXPECT_NE(r.err.find("directory"), std::string::npos) << r.err;
+
+    const fs::path conf = dir.write("proxy.conf", "filter_rules = " + dir.path().string() + "\n");
+    r = run({"--check", "-c", conf.string()});
+    EXPECT_EQ(r.code, 1);
+    EXPECT_NE(r.err.find("directory"), std::string::npos) << r.err;
+}

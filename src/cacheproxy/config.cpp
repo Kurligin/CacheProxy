@@ -1,15 +1,13 @@
 #include "cacheproxy/config.hpp"
 
-#include <cerrno>
 #include <charconv>
-#include <fstream>
 #include <functional>
 #include <map>
 #include <sstream>
-#include <system_error>
 #include <utility>
 
 #include "cacheproxy/net_acl.hpp"
+#include "cacheproxy/text_file.hpp"
 
 namespace cacheproxy {
 namespace {
@@ -331,19 +329,11 @@ Config Config::parse(std::string_view text, const std::string& fileName) {
 }
 
 Config Config::loadFromFile(const std::string& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        const int e = errno;
-        throw ConfigError(
-            path + ": cannot open configuration file: " + std::generic_category().message(e));
+    try {
+        return parse(readTextFile(path), path);
+    } catch (const FileError& e) {
+        throw ConfigError(std::string(e.what()) + " (configuration file)");
     }
-    std::ostringstream text;
-    text << in.rdbuf();
-    if (in.bad()) {
-        const int e = errno;
-        throw ConfigError(path + ": read error: " + std::generic_category().message(e));
-    }
-    return parse(text.str(), path);
 }
 
 void Config::validate() const {

@@ -2,31 +2,16 @@
 
 #include <sys/resource.h>
 
-#include <cerrno>
-#include <fstream>
 #include <limits>
-#include <optional>
 #include <string>
-#include <system_error>
 
 #include "cacheproxy/build_info.hpp"
 #include "cacheproxy/command_line.hpp"
 #include "cacheproxy/config.hpp"
+#include "cacheproxy/url_filter.hpp"
 
 namespace cacheproxy {
 namespace {
-
-// Файл правил должен существовать и читаться (FR-5.1). Синтаксис правил проверяет
-// UrlFilter (FR-4.1) — добавится вместе с фильтром.
-std::optional<std::string> checkRulesFile(const std::string& path) {
-    std::ifstream in(path);
-    if (!in) {
-        const int e = errno;
-        return path + ": cannot open filter rules file (filter_rules): " +
-               std::generic_category().message(e);
-    }
-    return std::nullopt;
-}
 
 uint64_t softOpenFilesLimit() {
     rlimit rl{};
@@ -62,13 +47,20 @@ int runApp(int argc, char** argv, std::ostream& out, std::ostream& err) {
         err << "cacheproxy: " << e.what() << '\n';
         return kExitConfigError;
     }
-    if (const auto rulesError = checkRulesFile(config.filterRules)) {
-        err << "cacheproxy: " << *rulesError << '\n';
+
+    // Файл правил должен существовать и быть синтаксически верным (FR-4.1, FR-5.1).
+    UrlFilter filter;
+    try {
+        filter.load(config.filterRules);
+    } catch (const FilterError& e) {
+        err << "cacheproxy: " << e.what() << '\n';
         return kExitConfigError;
     }
+
     if (cl.check) {
         // systemctl reload выполняет --check перед SIGHUP; вывод попадает в журнал.
-        out << "cacheproxy: configuration " << cl.configPath << " is valid\n";
+        out << "cacheproxy: configuration " << cl.configPath << " is valid (" << filter.size()
+            << " filter rules)\n";
         return kExitOk;
     }
 
