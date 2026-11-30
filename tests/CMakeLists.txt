@@ -17,7 +17,8 @@ add_executable(unit_tests
     thread_pool_test.cpp
     logger_test.cpp
     upstream_client_test.cpp
-    session_test.cpp)
+    session_test.cpp
+    server_test.cpp)
 target_link_libraries(unit_tests PRIVATE
     cacheproxy_core
     cacheproxy_warnings

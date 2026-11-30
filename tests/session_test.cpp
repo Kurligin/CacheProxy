@@ -72,6 +72,7 @@ TEST(Session, MissThenHitFromSharedCache) {
     ASSERT_TRUE(b.ok);
     EXPECT_EQ(b.body, "cached-body");
     EXPECT_EQ(header(b, "X-Cache"), "HIT");
+    EXPECT_EQ(header(b, "Via"), "1.1 cacheproxy");  // ровно одна запись о прокси
     EXPECT_NE(header(b, "Age"), "<none>");
     EXPECT_EQ(header(b, "Content-Type"), "text/plain");
     EXPECT_EQ(origin.count(), 1U);

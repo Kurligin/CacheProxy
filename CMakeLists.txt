@@ -61,3 +61,22 @@ endif()
 if(CACHEPROXY_BUILD_FUZZERS)
     add_subdirectory(fuzz)
 endif()
+
+# ------------------------------------------------------------------ Установка (SRS 2.8)
+# sudo cmake --install build/release
+#   /usr/local/bin/cacheproxy, /etc/cacheproxy/{proxy.conf,blacklist.txt} (не перезаписываются),
+#   /etc/systemd/system/cacheproxy.service, /etc/logrotate.d/cacheproxy,
+#   /usr/local/share/doc/cacheproxy/README.md
+include(GNUInstallDirs)
+configure_file(packaging/cacheproxy.service.in "${CMAKE_CURRENT_BINARY_DIR}/cacheproxy.service" @ONLY)
+
+install(TARGETS cacheproxy RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/cacheproxy.service"
+        DESTINATION /etc/systemd/system
+        PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
+install(FILES packaging/cacheproxy.logrotate
+        DESTINATION /etc/logrotate.d RENAME cacheproxy
+        PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
+install(FILES README.md DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/cacheproxy)
+install(CODE "set(CACHEPROXY_SOURCE_DIR \"${PROJECT_SOURCE_DIR}\")")
+install(SCRIPT cmake/InstallConfigSamples.cmake)

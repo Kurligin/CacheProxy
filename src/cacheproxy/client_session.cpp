@@ -71,7 +71,8 @@ void ClientSession::run() {
     } catch (...) {
         services_.log.log(LogLevel::Error, clientIp_ + ": connection aborted: unknown exception");
     }
-    client_.close();
+    // Сокет закрывается в деструкторе: ProxyServer успевает снять дескриптор с учёта до
+    // закрытия, иначе при остановке можно было бы закрыть уже переиспользованный номер.
 }
 
 void ClientSession::serve() {
@@ -368,9 +369,9 @@ bool ClientSession::handleHttp(const HttpRequest& req, const BodyFraming& framin
     }
 
     if (store) {
+        // Via прокси в запись не сохраняется: его добавляет serveFromCache при выдаче.
         HttpResponse saved = resp;
         saved.removeHopByHop();
-        saved.addVia();
         saved.headers.remove("Content-Length");
         saved.headers.remove("Transfer-Encoding");
         saved.headers.remove("Age");
