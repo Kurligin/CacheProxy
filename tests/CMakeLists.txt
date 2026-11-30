@@ -7,7 +7,10 @@ add_executable(unit_tests
     config_test.cpp
     app_test.cpp
     url_test.cpp
-    url_filter_test.cpp)
+    url_filter_test.cpp
+    http_message_test.cpp
+    http_parser_test.cpp
+    chunked_test.cpp)
 target_link_libraries(unit_tests PRIVATE
     cacheproxy_core
     cacheproxy_warnings

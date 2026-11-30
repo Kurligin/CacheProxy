@@ -27,7 +27,7 @@ HTTP-прокси с кешированием (forward proxy) на C++17 для 
 sudo apt install -y build-essential clang cmake ninja-build pkg-config libpcre2-dev libgtest-dev
 ```
 
-Сборка и тесты (пресеты: `debug`, `release`, `asan`, `tsan`, `coverage`):
+Сборка и тесты (пресеты: `debug`, `release`, `asan`, `tsan`, `coverage`; `fuzz` — отдельно):
 
 ```sh
 cmake --preset debug && cmake --build --preset debug && ctest --preset debug
@@ -46,10 +46,17 @@ cmake --preset coverage && cmake --build --preset coverage && ctest --preset cov
 gcovr -r . --filter src/ --exclude-throw-branches build/coverage
 ```
 
+Фаззинг разбора HTTP (NFR-5, нужен Clang; корпус — `fuzz/corpus`, файлы двоичные из-за CRLF):
+
+```sh
+cmake --preset fuzz && cmake --build --preset fuzz
+./build/fuzz/fuzz/http_parser_fuzz -runs=1000000 -max_len=4096 -rss_limit_mb=600 <копия fuzz/corpus>
+```
+
 Форматирование и статический анализ:
 
 ```sh
-clang-format -i src/**/*.cpp src/**/*.hpp tests/*.cpp
+clang-format -i src/**/*.cpp src/**/*.hpp tests/*.cpp fuzz/*.cpp
 clang-tidy -p build/debug src/cacheproxy/*.cpp
 ```
 

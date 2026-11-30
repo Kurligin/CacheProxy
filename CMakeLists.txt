@@ -31,6 +31,15 @@ elseif(NOT CACHEPROXY_SANITIZER STREQUAL "")
     message(FATAL_ERROR "Unknown CACHEPROXY_SANITIZER='${CACHEPROXY_SANITIZER}' (expected address or thread)")
 endif()
 
+# Фаззинг-тесты libFuzzer (NFR-5): только Clang; ядро инструментируется для сбора покрытия.
+option(CACHEPROXY_BUILD_FUZZERS "Build libFuzzer targets (Clang only)" OFF)
+if(CACHEPROXY_BUILD_FUZZERS)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "CACHEPROXY_BUILD_FUZZERS requires Clang (use the 'fuzz' preset)")
+    endif()
+    add_compile_options(-fsanitize=fuzzer-no-link)
+endif()
+
 # Предупреждения подключаются к целям проекта через эту интерфейсную цель,
 # чтобы не применять -Werror к коду сторонних библиотек.
 add_library(cacheproxy_warnings INTERFACE)
@@ -47,4 +56,8 @@ add_subdirectory(src)
 if(CACHEPROXY_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+if(CACHEPROXY_BUILD_FUZZERS)
+    add_subdirectory(fuzz)
 endif()

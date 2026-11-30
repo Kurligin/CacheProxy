@@ -4,3 +4,6 @@
 
 *.pdf binary
 *.png binary
+
+# Входы фаззера содержат CRLF — их нельзя нормализовать.
+fuzz/corpus/** binary

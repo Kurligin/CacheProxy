@@ -40,6 +40,18 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CXX_FLAGS": "--coverage -fprofile-update=atomic"
       }
+    },
+    {
+      "name": "fuzz",
+      "displayName": "Clang + libFuzzer + ASan/UBSan (фаззинг-тесты, NFR-5)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CACHEPROXY_SANITIZER": "address",
+        "CACHEPROXY_BUILD_FUZZERS": "ON",
+        "CACHEPROXY_BUILD_TESTS": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -47,7 +59,8 @@
     { "name": "release", "configurePreset": "release" },
     { "name": "asan", "configurePreset": "asan" },
     { "name": "tsan", "configurePreset": "tsan" },
-    { "name": "coverage", "configurePreset": "coverage" }
+    { "name": "coverage", "configurePreset": "coverage" },
+    { "name": "fuzz", "configurePreset": "fuzz" }
   ],
   "testPresets": [
     { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
