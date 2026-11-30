@@ -12,7 +12,10 @@ add_executable(unit_tests
     http_parser_test.cpp
     chunked_test.cpp
     cache_policy_test.cpp
-    lru_cache_test.cpp)
+    lru_cache_test.cpp
+    socket_test.cpp
+    thread_pool_test.cpp
+    logger_test.cpp)
 target_link_libraries(unit_tests PRIVATE
     cacheproxy_core
     cacheproxy_warnings
