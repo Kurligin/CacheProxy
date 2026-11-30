@@ -35,3 +35,5 @@ if(CACHEPROXY_SANITIZER STREQUAL "thread" AND CMAKE_HOST_SYSTEM_NAME STREQUAL "L
 endif()
 
 gtest_discover_tests(unit_tests DISCOVERY_TIMEOUT 30)
+
+add_subdirectory(load)

@@ -10,36 +10,123 @@ HTTP-прокси-сервер с кешированием на C++17 — уче
 - кеширует HTTP-ответы в общем для всех пользователей кеше в памяти (LRU, правила RFC 9111);
 - обслуживает только подсети организации и не пускает к внутренним адресам;
 - отклоняет запросы к ресурсам из файла правил (домен, точный URL, префикс, регулярное выражение PCRE2);
-- ведёт журналы доступа и ошибок; статистика по служебному URL — в Релизе 2.
+- ведёт журналы доступа и ошибок.
 
-## Документация
+Требования — в [спецификации (SRS)](docs/CacheProxy_SRS.pdf).
 
-- [Спецификация требований (SRS), PDF](docs/CacheProxy_SRS.pdf) — требования, расчётная нагрузка,
-  размещение и эксплуатация, риски, UML-диаграммы.
-- [`docs/srs-src/`](docs/srs-src) — исходники документа и диаграмм.
+## Содержание
 
-Пересборка документа (macOS, нужны Python 3, PlantUML и Graphviz):
+1. [Как это работает](#как-это-работает)
+2. [Быстрый старт без установки](#быстрый-старт-без-установки)
+3. [Сборка и тесты](#сборка-и-тесты)
+4. [Установка на сервер](#установка-на-сервер)
+5. [Настройка рабочих станций](#настройка-рабочих-станций)
+6. [Эксплуатация](#эксплуатация)
+7. [Нагрузочное тестирование](#нагрузочное-тестирование)
+8. [Документация и статус](#документация-и-статус)
+
+## Как это работает
+
+### Путь запроса
+
+```
+браузер ──► главный поток: принимает соединение, проверяет IP клиента по client_allow
+                  │          (чужой адрес — соединение закрывается без ответа)
+                  ▼
+           пул рабочих потоков: один поток ведёт одно соединение от начала до конца
+                  │
+   HTTP   1. разобрать запрос                       → 400 / 414 / 431 при ошибке
+          2. проверить по файлу правил              → 403
+          3. свежая копия в кеше?                   → ответ из кеша, X-Cache: HIT
+          4. разрешить имя, проверить адрес         → 403 (внутренний адрес) / 502
+             назначения, подключиться к серверу     → 504 (таймаут)
+          5. переслать запрос, передать ответ по частям клиенту и по пути
+             сохранить в кеш                        → X-Cache: MISS
+          6. записать строку в журнал доступа
+   HTTPS  CONNECT host:443 → порт и правила → адрес → «200 Connection Established» →
+          прозрачная перекачка байтов в обе стороны (содержимое зашифровано и не кешируется)
+```
+
+Модель обработки — самая простая: **один поток на соединение**, блокирующие сокеты с таймаутами,
+пул из 1280 потоков (стек 256 КБ). Если все потоки заняты, соединение ждёт в очереди не дольше 5 с,
+затем получает 503. Тысяча одновременных соединений обходится примерно в 40 МБ памяти.
+
+### Блоки
+
+| Блок | Файлы `src/cacheproxy/` | Что делает | Требования |
+|---|---|---|---|
+| Запуск и командная строка | `app`, `command_line`, `main.cpp` | `-c`, `--check`, `--help`; проверка файлов и лимита дескрипторов; коды завершения 0 / 1 / 3 | FR-5.1 – 5.3 |
+| Конфигурация | `config` | читает `proxy.conf` («ключ = значение»), проверяет диапазоны, сообщает файл, строку и допустимые значения | FR-5.1, 5.2 |
+| Сервер | `proxy_server` | слушает порт, проверяет `client_allow`, раздаёт соединения пулу, обрабатывает сигналы (SIGTERM — стоп, SIGUSR1 — переоткрыть журналы) | FR-1.1 – 1.3, 5.3 |
+| Пул потоков | `thread_pool` | N потоков с ограниченной очередью; 503 при переполнении или ожидании дольше 5 с | FR-1.3 |
+| Сокеты | `socket` | обёртки над POSIX-сокетами: таймауты, полузакрытие, без SIGPIPE | FR-1.5 |
+| Обработка соединения | `client_session`, `body_reader` | маршрут запроса из схемы выше, keep-alive, тела `Content-Length` / `chunked`, туннель CONNECT, ответы с ошибками | FR-1.4, 2.x, 3.5, 4.2 |
+| Разбор HTTP | `http_parser`, `http_message`, `http_headers` | стартовая строка и заголовки, лимиты 8 КБ / 64 КБ / 100 полей, границы тела, защита от request smuggling, hop-by-hop и Via | FR-2.1, 2.3, 2.4; NFR-8, 9 |
+| URL | `url` | разбор и нормализация (регистр, порт по умолчанию, `%41` → `A`) — ключ кеша и строка для правил | FR-3.4, 4.1 |
+| Фильтр | `url_filter` | правила `exact`, `domain`, `prefix`, `regex` (PCRE2) из файла; для HTTPS — `domain` и `regex` | FR-4.1, 4.2 |
+| Адреса | `net_acl`, `upstream_client` | подсети клиентов; DNS (только IPv4); запрет 127.0.0.0/8, 169.254.0.0/16, адресов сервера, частных сетей; соединение с таймаутом | FR-1.2, 2.5, 2.6 |
+| Кеш | `lru_cache`, `cache` | хеш-таблица + список LRU под мьютексом, бюджет `cache_max_bytes`, вытеснение давно неиспользуемых записей | FR-3.4 – 3.6 |
+| Правила кеширования | `cache_policy`, `cache_control` | что можно хранить (GET, статусы, `no-store`, `private`, `Vary`…), срок свежести (`max-age` → `Expires` → `Last-Modified` → `default_ttl_sec`), сброс после POST | FR-3.1 – 3.3, 3.7, 3.8 |
+| Журналы | `logger` | `access.log` (Common Log Format + HIT/MISS/BLOCKED/TUNNEL/ERROR) и `error.log` с уровнями; права 0640 | FR-6.1 – 6.3 |
+
+Названия классов совпадают с диаграммой классов SRS (раздел 4.2). Тесты лежат в `tests/`: модульные —
+по файлу на блок, интеграционные (`session_test.cpp`, `server_test.cpp`) поднимают прокси и тестовый
+сервер на 127.0.0.1 и общаются с ними через настоящие соединения.
+
+## Быстрый старт без установки
+
+Нужен Linux: Ubuntu 22.04 / 24.04, WSL2 в Windows или виртуальная машина.
 
 ```sh
-python3 -m venv .venv && .venv/bin/pip install reportlab==4.2.5
-cd docs/srs-src
-plantuml -tpng *.puml && dot -Tpng context.dot -o context.png
-../../.venv/bin/python build_srs.py ../CacheProxy_SRS.pdf
+# 1. Зависимости и сборка (из корня репозитория)
+sudo apt install -y build-essential cmake ninja-build pkg-config libpcre2-dev libgtest-dev
+cmake --preset release && cmake --build --preset release
+
+# 2. Запуск с локальной конфигурацией (порт 3128, журналы в ./logs)
+mkdir -p logs
+./build/release/src/cacheproxy --check -c config/dev.conf
+./build/release/src/cacheproxy -c config/dev.conf
 ```
+
+Прокси работает на переднем плане; остановка — Ctrl+C. Проверка из второго терминала:
+
+```sh
+curl -x http://127.0.0.1:3128 -s -o /dev/null -D - http://example.com | grep X-Cache   # X-Cache: MISS
+curl -x http://127.0.0.1:3128 -s -o /dev/null -D - http://example.com | grep X-Cache   # X-Cache: HIT (из кеша)
+curl -x http://127.0.0.1:3128 -s -o /dev/null -w '%{http_code}\n' https://example.com  # 200 через туннель
+curl -x http://127.0.0.1:3128 -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:22/ # 403
+tail -f logs/access.log
+```
+
+В кеш попадают только ответы на GET (`curl -I` отправляет HEAD — такой запрос всегда идёт к серверу,
+но после GET отвечается из кеша). Чтобы проверить блокировку, добавьте строку `domain example.org` в
+`config/blacklist.txt` и перезапустите прокси: `http://example.org` получит 403.
+
+С другого компьютера (например, из Windows, если прокси запущен в виртуальной машине) укажите в
+настройках браузера HTTP- и HTTPS-прокси `<IP Linux-машины>:3128`. IP виртуальной машины Hyper-V
+с коммутатором Default Switch меняется после перезагрузки Windows — смотрите его командой
+`ip -4 -br addr` в виртуальной машине.
 
 ## Сборка и тесты
 
-Нужны Ubuntu 22.04 / 24.04 (или WSL2 с ними), CMake ≥ 3.21 и Ninja:
-
 ```sh
-sudo apt install -y build-essential clang cmake ninja-build pkg-config libpcre2-dev libgtest-dev
-cmake --preset release && cmake --build --preset release && ctest --preset release
-./build/release/src/cacheproxy --version
+cmake --preset debug && cmake --build --preset debug && ctest --preset debug
 ```
 
-Пресеты: `debug`, `release`, `asan` (AddressSanitizer + UBSan), `tsan` (ThreadSanitizer),
-`coverage` (gcov), `fuzz` (libFuzzer, нужен Clang).
-Сборка выполняется с `-Werror`; отключить можно параметром `-DCACHEPROXY_WERROR=OFF`.
+| Пресет | Назначение |
+|---|---|
+| `debug`, `release` | обычные сборки (Release — `-O3`, как на эталонном стенде) |
+| `asan` | AddressSanitizer + UBSan: ошибки памяти, утечки, неопределённое поведение |
+| `tsan` | ThreadSanitizer: гонки данных (тесты запускаются через `setarch -R` — обход несовместимости TSan с ядрами Ubuntu 24.04) |
+| `coverage` | покрытие строк; отчёт: `gcovr -r . --filter src/ --exclude-throw-branches build/coverage` |
+| `fuzz` | фаззинг разбора HTTP libFuzzer (нужен Clang): `./build/fuzz/fuzz/http_parser_fuzz -runs=1000000 <каталог с копией fuzz/corpus>` |
+
+Сборка идёт с `-Werror` (отключается `-DCACHEPROXY_WERROR=OFF`). Стиль — `clang-format`, статический
+анализ — `clang-tidy -p build/debug src/cacheproxy/*.cpp`.
+
+**CI** (`.github/workflows/ci.yml`) на каждый push и pull request: Ubuntu 22.04 и 24.04 × GCC и Clang
+(сборка, тесты, установка), ASan, TSan, покрытие не ниже 70 % для разбора HTTP, кеша и фильтра,
+фаззинг на 1 000 000 входов, clang-format и clang-tidy.
 
 ## Установка на сервер
 
@@ -53,7 +140,7 @@ sudo ufw allow from 10.0.10.0/24 to any port 22 proto tcp
 sudo ufw allow from 10.0.0.0/8 to any port 8080 proto tcp
 sudo ufw enable
 # 2. Сборка и установка (репозиторий приватный: нужен доступ или ключ развёртывания)
-sudo apt install -y build-essential cmake git libpcre2-dev
+sudo apt install -y build-essential cmake git pkg-config libpcre2-dev
 git clone --branch v1.0.0 git@github.com:Kurligin/CacheProxy.git cacheproxy && cd cacheproxy
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DCACHEPROXY_BUILD_TESTS=OFF && cmake --build build -j
 sudo cmake --install build
@@ -136,7 +223,6 @@ CONNECT), `TUNNEL` — туннель HTTPS (строка при закрыти�
 (только в памяти) и журналы не копируются.
 
 **Мониторинг.** `systemctl is-active cacheproxy` и свободное место в `/var/log` (`df -h /var/log`).
-С Релиза 2 — ответ `http://127.0.0.1:8080/proxy-stats` за 2 с как признак, что процесс не завис.
 
 **Удаление.**
 
@@ -147,13 +233,46 @@ sudo rm -r /etc/cacheproxy /usr/local/share/doc/cacheproxy /var/log/cacheproxy
 sudo userdel cacheproxy && sudo systemctl daemon-reload
 ```
 
-## Статус
+## Нагрузочное тестирование
 
-Релиз 1 (обязательные требования) реализован: пересылка HTTP и туннель HTTPS, общий кеш LRU по правилам
-RFC 9111, фильтр по правилам и запрет внутренних адресов, журналы, служба systemd. Каждое изменение
-проверяется в CI (`.github/workflows/ci.yml`): Ubuntu 22.04 и 24.04 × GCC и Clang, ASan, TSan,
-покрытие, фаззинг, clang-format, clang-tidy. Осталось: нагрузочные сценарии П-1 … П-9 (`tests/load`).
-Релиз 2: страница блокировки, перечитывание по SIGHUP, плавная остановка, статистика.
+Минимальный набор сценариев SRS 3.6 — П-1 (500 запросов/с, p95 ≤ 10 мс), П-3 (900 туннелей
+одновременно с нагрузкой П-1) и П-5 (доля попаданий ≥ 85 %) — запускается одной командой на Linux-машине
+с sudo. Тестовый целевой сервер (`tests/load/load_tool`) работает в отдельном network namespace с
+адресом 10.0.1.2: прокси запрещает обращения к собственным адресам сервера, а такой адрес для него —
+«другая машина».
+
+```sh
+# k6 (генератор нагрузки), один раз
+curl -sSL https://github.com/grafana/k6/releases/download/v0.54.0/k6-v0.54.0-linux-amd64.tar.gz | tar xz
+sudo install -m 0755 k6-v0.54.0-linux-amd64/k6 /usr/local/bin/k6
+
+# сборка и запуск (около 6 минут)
+cmake --preset release && cmake --build --preset release
+tests/load/run.sh            # или выборочно: tests/load/run.sh p1
+```
+
+Итог печатается в конце и сохраняется в `/tmp/cacheproxy-load/summary.txt`. Последние результаты и
+условия — в [`tests/load/RESULTS.md`](tests/load/RESULTS.md): все три сценария пройдены с запасом
+(p95 ≈ 0,5 мс при критерии 10 мс). Генератор, прокси и сервер при этом работают на одной машине,
+поэтому это ориентировочные цифры, а не приёмка на эталонном стенде SRS.
+
+## Документация и статус
+
+- [Спецификация требований (SRS), PDF](docs/CacheProxy_SRS.pdf) — требования, расчётная нагрузка,
+  размещение и эксплуатация, риски, UML-диаграммы; исходники — [`docs/srs-src/`](docs/srs-src).
+  Пересборка (macOS, нужны Python 3, PlantUML и Graphviz):
+
+  ```sh
+  python3 -m venv .venv && .venv/bin/pip install reportlab==4.2.5
+  cd docs/srs-src
+  plantuml -tpng *.puml && dot -Tpng context.dot -o context.png
+  ../../.venv/bin/python build_srs.py ../CacheProxy_SRS.pdf
+  ```
+
+**Статус.** Релиз 1 (обязательные требования) реализован и проверен: модульные и интеграционные
+тесты, CI, установка как служба на Ubuntu Server 24.04, нагрузочные сценарии П-1, П-3, П-5.
+Релиз 2 (не реализован): страница с причиной блокировки, применение изменений без перезапуска (SIGHUP),
+остановка без обрыва загрузок, статистика `/proxy-stats`.
 
 ## Команда
 

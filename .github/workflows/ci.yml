@@ -124,9 +124,9 @@ jobs:
       - name: Install dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y -qq $DEPS clang-format clang-tidy
       - name: clang-format
-        run: clang-format --dry-run --Werror src/main.cpp src/cacheproxy/*.cpp src/cacheproxy/*.hpp tests/*.cpp tests/*.hpp fuzz/*.cpp
+        run: clang-format --dry-run --Werror src/main.cpp src/cacheproxy/*.cpp src/cacheproxy/*.hpp tests/*.cpp tests/*.hpp tests/load/*.cpp fuzz/*.cpp
       - name: clang-tidy
         run: |
           cmake --preset debug
           cmake --build --preset debug --target cacheproxy_core
-          clang-tidy -p build/debug --quiet --warnings-as-errors='*' src/cacheproxy/*.cpp src/main.cpp tests/*.cpp
+          clang-tidy -p build/debug --quiet --warnings-as-errors='*' src/cacheproxy/*.cpp src/main.cpp tests/*.cpp tests/load/*.cpp
