@@ -215,6 +215,13 @@ TEST(Config, ShippedSampleIsValid) {
     EXPECT_EQ(c.filterRules, "/etc/cacheproxy/blacklist.txt");
 }
 
+TEST(Config, DevConfigFitsDefaultFileLimit) {
+    // config/dev.conf из «Быстрого старта» запускается без ulimit: хватает 1024 дескрипторов.
+    const Config c = Config::loadFromFile(CACHEPROXY_SOURCE_DIR "/config/dev.conf");
+    EXPECT_EQ(c.listenPort, 3128);
+    EXPECT_FALSE(cacheproxy::checkOpenFilesLimit(c, 1024).has_value());
+}
+
 TEST(Config, RequiredOpenFiles) {
     Config c;  // 2 × 1280 + 256 + 64 = 2880 (SRS, раздел 2.7)
     EXPECT_EQ(cacheproxy::requiredOpenFiles(c), 2880U);
